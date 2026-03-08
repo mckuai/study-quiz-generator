@@ -1,24 +1,27 @@
 # Study Assistant for Quiz Question Generation
 
-This is the final project for the **Introduction to LangChain for Agentic AI** course by Analytics Vidhya. The goal was to build something practical that ties together the core LangChain concepts covered throughout the course — prompt templates, LCEL chains, output parsers, and the ChatOpenAI wrapper — into a single working pipeline.
+Final project for the **Introduction to LangChain for Agentic AI** course by Analytics Vidhya. It ties together the main LangChain concepts from the course — prompt templates, LCEL chains, and output parsers — into a working pipeline that actually does something useful.
 
 ## What it does
 
-The assistant takes a PDF document (any study material you want to review), reads the full text out of it, and runs it through two back-to-back LangChain chains:
+You give it a PDF (study notes, a textbook chapter, whatever) and it:
 
-1. **Summarization chain** — condenses the raw text into organized bullet points, grouped by topic. This makes sure the quiz generation step gets a clean, structured input instead of messy raw PDF text.
+1. **Summarizes** the content into bullet points grouped by topic, so the next step gets clean input instead of raw PDF text.
+2. **Generates multiple-choice quiz questions** from that summary — each with 4 options and the correct answer marked. The output is structured JSON via a `PydanticOutputParser`, so it's easy to work with programmatically.
 
-2. **Quiz generation chain** — takes that summary and produces multiple-choice questions. Each question has four options (a through d) and the correct answer is marked. The output comes back as structured JSON thanks to a `PydanticOutputParser`, so you can work with it programmatically right away.
+No vector databases, no retrieval, no external memory. Just two sequential LCEL chains, which is what the course focused on.
 
-There are no vector databases, no retrieval systems, no external memory — just two sequential LCEL chains doing their thing. I wanted to keep it focused on what the course actually taught rather than adding complexity for the sake of it.
+## Why Ollama instead of OpenAI
 
-## Why I built it this way
+The course examples use `ChatOpenAI` with `gpt-4o-mini`, but I went with running a local model through Ollama (`qwen2.5:7b`) instead. A few reasons:
 
-The course spent a lot of time on LCEL (the pipe syntax for chaining prompts, models, and parsers) and on output parsers — both `StrOutputParser` for plain text and `PydanticOutputParser` for structured data. This project uses both, which felt like a natural way to demonstrate that I can actually apply these tools to solve a real problem.
+- **No API costs** — I can run the notebook as many times as I want while experimenting without worrying about token usage adding up.
+- **No API key management** — nothing to leak, no `.env` files to deal with, no risk of accidentally committing a secret. One less thing to worry about.
+- **Works offline** — the whole pipeline runs on my machine, no internet needed after pulling the model once.
+- **Privacy** — the study material never leaves my computer. Doesn't matter much for a course assignment, but it's a good habit.
+- **Reproducibility** — anyone who pulls the same Ollama model gets the same setup. No account signup, no billing, no rate limits.
 
-I picked the quiz generation use case because it has a clear practical application: you feed it your study notes or a textbook chapter, and it gives you a set of practice questions. I have used something like this myself when preparing for exams and it saves a lot of time compared to writing questions manually.
-
-The Pydantic models (`QuizQuestion` and `QuizOutput`) enforce a strict schema on the LLM's response, which means the output is always parseable and consistent. If the model returns something malformed, the parser catches it instead of silently passing garbage downstream.
+The LangChain side of things is identical — `ChatOllama` is a drop-in replacement for `ChatOpenAI`, same LCEL patterns, same prompt templates, same parsers. The course says "ChatOpenAI or equivalent" and this is exactly that.
 
 ## Architecture
 
@@ -46,17 +49,16 @@ PDF Document
      Quiz Output
 ```
 
-Both chains follow the same pattern from the course: define a prompt template, pipe it into the LLM, pipe that into a parser. The first chain uses `ChatPromptTemplate` with `StrOutputParser` because we just need text back. The second chain uses `PromptTemplate` with `PydanticOutputParser` because we need structured JSON that maps to our data models.
+Both chains follow the same pattern: define a prompt template, pipe it into the LLM, pipe that into a parser. The first chain uses `ChatPromptTemplate` + `StrOutputParser` for plain text output. The second uses `PromptTemplate` + `PydanticOutputParser` for structured JSON.
 
 ## Project structure
 
 ```
 study-assistant-quiz-generator/
 |-- data/
-|   +-- Prompt Engineering.pdf    # Sample study material
+|   +-- PukOZpvRByjDxhJWCvbO_Prompt Engineering (1).pdf  # Course-provided PDF
 |-- Study_Assistant_Quiz_Generator.ipynb  # Main notebook
 |-- pyproject.toml                # Dependencies (managed with uv)
-|-- .env.example                  # API key template
 |-- .gitignore
 +-- README.md
 ```
@@ -65,85 +67,73 @@ study-assistant-quiz-generator/
 
 ### Prerequisites
 
-- Python 3.10 or higher
-- An OpenAI API key (you need access to `gpt-4o-mini`)
-- [uv](https://docs.astral.sh/uv/) for dependency management (or pip, if you prefer — the notebook has `!pip install` cells too)
+- Python 3.10+
+- [Ollama](https://ollama.com/) installed locally
+- [uv](https://docs.astral.sh/uv/) for dependency management (or just use the `!pip install` cells in the notebook)
 
 ### Setup
 
-1. Clone the repo:
+1. Clone the repo and cd into it.
+
+2. Pull the model and start Ollama:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/study-assistant-quiz-generator.git
-   cd study-assistant-quiz-generator
+   ollama pull qwen2.5:7b
+   ollama serve
    ```
 
-2. Install dependencies with uv:
+3. Install dependencies and launch the notebook:
    ```bash
    uv sync
-   ```
-
-3. Set up your API key — copy the example file and add your key:
-   ```bash
-   cp .env.example .env
-   # edit .env and replace sk-your-api-key-here with your actual key
-   ```
-
-4. Launch Jupyter and open the notebook:
-   ```bash
    uv run jupyter notebook
    ```
 
-5. Run the cells in order. The notebook is self-contained — it loads the included PDF, summarizes it, and generates quiz questions.
+4. Open `Study_Assistant_Quiz_Generator.ipynb` and run the cells in order.
 
-### Using your own study material
+### Using your own material
 
-Replace `data/Prompt Engineering.pdf` with any PDF you want to study. Then update the `PDF_PATH` variable in the notebook (or pass a different path to the `generate_study_quiz()` function). The pipeline works with any text-based PDF.
-
-You can also control how many questions get generated by changing the `num_questions` parameter. The default is 5, but the notebook includes an example with 10.
+Swap the PDF in `data/` for anything you want to study, update `PDF_PATH` in the notebook, and run it. You can also change `num_questions` — the default is 5 but the notebook shows an example with 10.
 
 ## Tech stack
 
-| Component | What it does |
-|-----------|-------------|
+| Component | Purpose |
+|-----------|---------|
 | LangChain 0.3.26 | LCEL chains, prompt templates, output parsers |
-| langchain-openai 0.3.28 | ChatOpenAI wrapper for the OpenAI API |
+| langchain-ollama 0.3.10 | ChatOllama wrapper for local model inference |
 | PyPDF2 | PDF text extraction |
-| Pydantic | Data validation and structured output schema |
-| python-dotenv | Loads API key from .env file |
-| pandas | Displays quiz results as a DataFrame |
+| Pydantic | Structured output validation |
+| python-dotenv | Environment variable loading |
+| pandas | DataFrame display for quiz results |
 
 ## LangChain concepts used
 
-- **LCEL pipe syntax** (`prompt | llm | parser`) — the core composition pattern for building chains
-- **ChatPromptTemplate** — for the summarization chain, with a system-level instruction and a `{study_material}` placeholder
-- **PromptTemplate** — for the quiz chain, with `{summary}`, `{num_questions}`, and `{format_instructions}` variables
-- **StrOutputParser** — extracts plain text from the LLM response (used in the summarization step)
-- **PydanticOutputParser** — parses LLM output into validated Pydantic objects (used in the quiz generation step)
-- **ChatOpenAI** — the LLM backbone, configured with `gpt-4o-mini` and `temperature=0.0` for deterministic output
+- **LCEL pipe syntax** (`prompt | llm | parser`)
+- **ChatPromptTemplate** for the summarization chain
+- **PromptTemplate** for the quiz generation chain
+- **StrOutputParser** for plain text output
+- **PydanticOutputParser** for structured JSON output
+- **ChatOllama** as the LLM backbone (`qwen2.5:7b`, `temperature=0.0`)
 
 ## Sample output
 
-Running the pipeline on the included Prompt Engineering PDF produces questions like:
-
 ```
-Q1. What is the primary purpose of prompt engineering?
-   a) To retrain large language models from scratch
-   b) To design and refine textual inputs for LLMs to achieve desired outputs
-   c) To create new programming languages for AI
-   d) To replace the need for software engineering
-   Answer: b) To design and refine textual inputs for LLMs to achieve desired outputs
-
-Q2. Which prompting technique encourages a model to break down complex problems
-    into smaller reasoning steps?
+Q1. Which technique in Prompt Engineering involves providing examples to guide the model?
    a) Zero-shot prompting
    b) Few-shot prompting
    c) Chain-of-thought prompting
    d) Role-based prompting
-   Answer: c) Chain-of-thought prompting
+   Answer: b) Few-shot prompting
+
+Q2. What is a potential challenge that can lead to the model generating incorrect
+    but plausible information?
+   a) Prompt sensitivity
+   b) Hallucinations
+   c) Scalability
+   d) Security
+   Answer: b) Hallucinations
 ```
 
-The actual output will vary slightly between runs since it depends on the LLM, but the structure is always consistent thanks to the Pydantic parser.
+Output varies between runs but the structure is always consistent thanks to the Pydantic parser.
 
 ## Course context
 
-This project was built as part of the [Introduction to LangChain for Agentic AI](https://courses.analyticsvidhya.com/courses/introduction-to-langchain-for-agentic-ai) free course on Analytics Vidhya. The course covers the fundamentals of LangChain — from basic chain composition with LCEL to output parsing and prompt engineering patterns. This final project brings those pieces together into something you can actually use.
+Built as part of the [Introduction to LangChain for Agentic AI](https://courses.analyticsvidhya.com/courses/introduction-to-langchain-for-agentic-ai) course on Analytics Vidhya.
